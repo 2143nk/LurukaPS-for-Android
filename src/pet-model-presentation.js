@@ -104,49 +104,16 @@ export function petModelPresentation(tables, state, payload) {
     }
 }
 
-// The client release guard reads optional home-state fields directly. When a
-// saved row omits a zero-valued optional field, Lua sees nil instead of 0 and
-// treats every pet as stationed in home. Always publish explicit neutral
-// values; real work/home bindings keep their non-zero values.
-function petReleaseGuardPresentation(payload) {
-    const pets = payload?.pet_infos?.pets
-    if (!Array.isArray(pets)) return payload
-    return {
-        ...payload,
-        pet_infos: {
-            ...payload.pet_infos,
-            pets: pets.map((pet) => {
-                if (!pet || typeof pet !== 'object') return pet
-                const next = { ...pet }
-                for (const [field, neutral] of [
-                    ['work_status', 0],
-                    ['work_build', 0],
-                    ['capacity_id', 0],
-                    ['station_lock', false],
-                    ['show_build_guid', 0],
-                    ['tour_state', 0],
-                    ['can_not_release', false],
-                    ['is_lock', false],
-                ])
-                    if (next[field] === undefined || next[field] === null) next[field] = neutral
-                return next
-            }),
-        },
-    }
-}
-
 export function petSyncPresentation(tables, state, payload) {
-    return petReleaseGuardPresentation(
-        petDuelComprehensionPresentation(
+    return petDuelComprehensionPresentation(
+        tables,
+        preciseStationPetPresentation(
             tables,
-            preciseStationPetPresentation(
+            state,
+            starterPetSync(
                 tables,
                 state,
-                starterPetSync(
-                    tables,
-                    state,
-                    taskPetPresentation(tables, state, petModelPresentation(tables, state, payload)),
-                ),
+                taskPetPresentation(tables, state, petModelPresentation(tables, state, payload)),
             ),
         ),
     )

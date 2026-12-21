@@ -76,9 +76,6 @@ export function petGrade(tables, pet) {
         score += (value * elementWeight) / 10000
     }
     for (const gene of pet.gene_infos || []) score += Number(tables.find('pet_dna', gene.gene_id)?.gradeScore) || 0
-    // Six-dimensional potential (comprehension) contributes to the overall score.
-    const talentParam = Number(game.find((row) => row.title === 'PET_SCORE_TALENT_PARAM')?.value) || 0
-    for (const row of pet.comprehension ?? []) score += (Number(row.value) || 0) * talentParam
     const minimum = Number(game.find((row) => row.title === 'PET_GRADE_SCORE_MIN')?.value) || 1
     return Math.min(99999, Math.max(minimum, Math.floor(score)))
 }
@@ -96,26 +93,6 @@ export function repairPetProfiles(tables, state, now) {
             pet.color = 0
             changed = true
         }
-        // Legacy rows stored missing zero/false fields as NULL. The client's
-        // release check sees omitted optional values as Lua nil, so make the
-        // neutral state explicit for every existing pet as well.
-        for (const [field, neutral] of [
-            ['work_status', 0],
-            ['work_build', 0],
-            ['capacity_id', 0],
-            ['station_lock', false],
-            ['show_build_guid', 0],
-            ['tour_state', 0],
-        ]) {
-            if (pet[field] === undefined || pet[field] === null) {
-                pet[field] = neutral
-                changed = true
-            }
-        }
-        if (pet.can_not_release === undefined || pet.can_not_release === null) {
-            pet.can_not_release = config.isRelease === 0
-            changed = true
-        }
         if (repairPetComprehension(tables, pet, { trustedBirth: trustedAptitude.has(pet.guid) })) changed = true
         // Empty is a valid retained genome, not permission to roll new genes
         // on login. Existing trained/full genomes are never regenerated here.
@@ -129,9 +106,8 @@ export function repairPetProfiles(tables, state, now) {
             pet.gene_state = unlocked
             changed = true
         }
-        const nextGrade = petGrade(tables, pet)
-        if (pet.grade !== nextGrade) {
-            pet.grade = nextGrade
+        if (!Number.isInteger(pet.grade) || pet.grade <= 0) {
+            pet.grade = petGrade(tables, pet)
             changed = true
         }
         if (!Array.isArray(pet.labor_infos)) {
@@ -176,21 +152,12 @@ export function petData(tables, configId, guid, box, builderRuleId = 1001, rng =
         base_lv: 1,
         favor_lv: 1,
         favor_val: 0,
-        // New pets are released by default (official lock is opt-in), and the
-        // release guard fields must be explicit instead of omitted on the wire.
-        is_lock: false,
-        can_not_release: config.isRelease === 0,
+        is_lock: true,
         box_id: box,
         type: 1,
         satiety_val: initialPetSatiety(tables, configId, context),
         hero_id: '0',
         roulette_pos: 0,
-        work_status: 0,
-        work_build: 0,
-        capacity_id: 0,
-        station_lock: false,
-        show_build_guid: 0,
-        tour_state: 0,
     }
     if (tables.find('mount', configId)) pet.speed = randomMountSpeed(tables, rng)
     pet.gene_infos = initialPetGenes(tables, config, context.geneRuleId ?? builderRuleId, rng, context.genePools)
