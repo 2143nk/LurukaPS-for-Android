@@ -35,8 +35,11 @@ export function customOrnamentConfiguration(tables, id) {
     return { custom, accessory, qualities: qualityEntries(custom.quality) }
 }
 
-export function createCustomOrnaments(tables, state, id, count, rng = randomInt) {
+export function createCustomOrnaments(tables, state, id, count, rng = randomInt, forcedQuality) {
     const { custom, accessory, qualities } = customOrnamentConfiguration(tables, id)
+    const forced = forcedQuality === undefined || forcedQuality === null ? null : Number(forcedQuality)
+    if (forced !== null)
+        ensure(qualities.some((entry) => entry.id === forced), 'Invalid custom ornament quality', ErrorCode.GameConfig)
     state.ornaments ??= []
     ensure(
         Number.isInteger(count) && count > 0 && count <= 1000 && state.ornaments.length + count <= 10000,
@@ -58,7 +61,7 @@ export function createCustomOrnaments(tables, state, id, count, rng = randomInt)
             affixes: [],
             ele_group: 0,
             grade: custom.grade || 0,
-            quality: quality(qualities, rng),
+            quality: forced ?? quality(qualities, rng),
         })
     state.ornaments.push(...created)
     state.nextOrnamentGuid = next

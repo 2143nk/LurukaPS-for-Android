@@ -31,7 +31,7 @@ const titles = {
     commands: '快捷 GM',
     records: '操作记录',
 }
-const kinds = { 1: '角色', 3: '物品', 5: '奇波', 9: '灵子', 10: '货币' }
+const kinds = { 1: '角色', 3: '物品', 5: '奇波', 9: '灵子', 10: '货币', 33: '装备' }
 const mobileNavigation = matchMedia('(max-width: 800px)')
 function setNavigation(open = false) {
     $('#sidebar').classList.toggle('open', open)
@@ -133,6 +133,7 @@ function loggedOut() {
     state.pickSignature = ''
     state.resourceMeta = null
     resetPetAppearance()
+    resetEquipQuality()
     state.accountProfile = null
     state.accountPlayerId = null
     state.rollbackBackup = null
@@ -904,6 +905,37 @@ async function loadPetAppearance(resource) {
         if (version === petAppearanceVersion) state.petAppearanceLoading = false
     }
 }
+let equipQualityVersion = 0
+function resetEquipQuality() {
+    ++equipQualityVersion
+    $('#equip-quality-field').hidden = true
+    $('#equip-quality').disabled = true
+    $('#equip-quality').replaceChildren()
+    $('#equip-quality-hint').textContent = ''
+}
+function loadEquipQuality(resource) {
+    resetEquipQuality()
+    if (resource.type !== 33) return
+    const version = equipQualityVersion
+    const random = el('option', '', '随机（按配方权重）')
+    random.value = '0'
+    $('#equip-quality').replaceChildren(
+        random,
+        ...((resource.qualities || []).map((quality) => {
+            const option = el('option', '', quality.name || `品质${quality.id}`)
+            option.value = String(quality.id)
+            return option
+        })),
+    )
+    $('#equip-quality').value = '0'
+    $('#equip-quality').disabled = false
+    $('#equip-quality-field').hidden = false
+    $('#equip-quality-hint').textContent = resource.qualities?.length
+        ? '选择品质会覆盖配方的随机品质结果。'
+        : '该配方没有可选品质。'
+    if (equipQualityVersion !== version) resetEquipQuality()
+}
+
 async function loadPlayers(page = 1) {
     state.playerPage = page
     const version = ++playerSearchVersion
@@ -955,21 +987,11 @@ async function loadResources(page = 1) {
             }),
         )
         typeSelect.value = selectedType
-        $('#resource-search select[name="category"]').replaceChildren(
-            ...metadata.itemCategories.map((row) => {
-                const option = el('option', '', row.name)
-                option.value = row.id
-                return option
-            }),
-        )
     }
-    const commonItems = $('#resource-search select[name="type"]').value === '3'
-    $('#item-category-field').hidden = !commonItems
-    if (!commonItems) $('#resource-search select[name="category"]').value = ''
     const form = new FormData($('#resource-search'))
     empty($('#resource-list'), '正在读取当前版本资源…')
     const result = await api(
-        `resources?page=${page}&type=${form.get('type')}&category=${encodeURIComponent(form.get('category') || '')}&q=${encodeURIComponent(form.get('query'))}`,
+        `resources?page=${page}&type=${form.get('type')}&category=&q=${encodeURIComponent(form.get('query'))}`,
     )
     if (version !== resourceSearchVersion) return
     $('#resource-list').replaceChildren(
@@ -985,6 +1007,7 @@ async function loadResources(page = 1) {
                     $('#quantity').value = '1'
                     $('#quantity').max = resource.type === 1 ? '1' : '1000000'
                     await loadPetAppearance(resource)
+                    loadEquipQuality(resource)
                 },
                 'resource-item',
             )
@@ -1023,7 +1046,7 @@ function renderCommand() {
     )
     $('#command-hint').textContent = definition.offline
         ? definition.name === 'give'
-            ? '离线可用类型：1 角色 · 3 物品 · 5 奇波 · 9 灵子 · 10 货币'
+            ? '离线可用类型：1 角色 · 3 物品 · 5 奇波 · 9 灵子 · 10 货币 · 33 装备'
             : ''
         : '需要玩家在线'
 }
@@ -1045,9 +1068,9 @@ async function preview(command, args, label) {
     if (!definition) throw new Error('不支持的 GM 命令，请从快捷操作中选择。')
     if (
         !state.player.online &&
-        (!definition.offline || (definition.name === 'give' && ![1, 3, 5, 9, 10].includes(Number(args[0]))))
+        (!definition.offline || (definition.name === 'give' && ![1, 3, 5, 9, 10, 33].includes(Number(args[0]))))
     )
-        throw new Error('该操作要求玩家在线。离线仅支持五类资源发放。')
+        throw new Error('该操作要求玩家在线。离线仅支持物品、货币、角色、奇波、灵子和装备发放。')
     state.draft = {
         playerId: state.player.id,
         expectedOnline: state.player.online,
@@ -1339,12 +1362,7 @@ $('#resource-search').addEventListener('submit', (event) => {
 $('#resource-search select[name="type"]').addEventListener('change', () => {
     state.resource = null
     resetPetAppearance()
-    $('#resource-choice').textContent = '未选择资源'
-    loadResources().catch(showError)
-})
-$('#resource-search select[name="category"]').addEventListener('change', () => {
-    state.resource = null
-    resetPetAppearance()
+    resetEquipQuality()
     $('#resource-choice').textContent = '未选择资源'
     loadResources().catch(showError)
 })
@@ -1364,6 +1382,16 @@ $('#grant-form').addEventListener('submit', (event) => {
         const type = $('#pet-special').value
         if (type !== '0') args.push(type)
         specialLabel = ` · ${$('#pet-special').selectedOptions[0].textContent}`
+    } else if (state.resource.type === 33) {
+        if ($('#equip-quality').disabled) {
+            notice('请重新选择要发放的装备。', true)
+            return
+        }
+        const quality = $('#equip-quality').value
+        if (quality !== '0') {
+            args.push(quality)
+            specialLabel = ` · ${$('#equip-quality').selectedOptions[0].textContent}`
+        }
     }
     preview('give', args, `发放 ${state.resource.name}${specialLabel} × ${$('#quantity').value}`).catch(showError)
 })

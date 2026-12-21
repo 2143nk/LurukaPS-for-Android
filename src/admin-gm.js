@@ -6,7 +6,7 @@ import { gmPetAppearanceOptions } from './gm-pet-appearance.js'
 
 export const adminCommands = [
     ['item', '发放物品', ['id', '数量'], ['additem'], false, true],
-    ['give', '按奖励类型发放', ['类型', 'id', '数量', '可选 奇波特殊类型'], [], false, true],
+    ['give', '按奖励类型发放', ['类型', 'id', '数量', '可选 奇波特殊类型/装备品质'], [], false, true],
     ['gold', '添加尤尼', ['数量'], [], false, true],
     ['diamond', '添加秘虹晶', ['数量'], [], false, true],
     ['giveall', '补齐全部物品与灵子', [], [], true],
@@ -167,7 +167,16 @@ export class AdminGM {
                 : '未分类'
         this.resourceMeta = {
             types: [
+                { id: 0, name: '全部物品' },
+                { id: 33, name: '装备' },
+                { id: 10, name: '货币' },
+                { id: 1, name: '角色' },
+                { id: 5, name: '奇波' },
+                { id: 9, name: name(bags.get(1)) },
+            ],
+            typeLabels: [
                 { id: 3, name: '物品' },
+                { id: 33, name: '装备' },
                 { id: 10, name: '货币' },
                 { id: 1, name: '角色' },
                 { id: 5, name: '奇波' },
@@ -180,39 +189,87 @@ export class AdminGM {
     petAppearances(id) {
         return { petId: id, items: gmPetAppearanceOptions(this.game.tables, id) }
     }
+    equipmentCatalogue(labels) {
+        const tables = this.game.tables
+        const accessories = new Map(tables.get('accessory').map((row) => [row.id, row]))
+        const tabs = new Map(tables.get('common_tab').map((row) => [row.id, row]))
+        const qualities = new Map((tables.get('accessory_quality') || []).map((row) => [row.id, row.name]))
+        const qualityOptions = (text) => {
+            const ids = [
+                ...new Set(
+                    String(text || '')
+                        .split('|')
+                        .filter(Boolean)
+                        .map((token) => Number(token.split('#')[0])),
+                ),
+            ]
+            return ids.map((id) => ({ id, name: qualities.get(id) || `品质${id}` }))
+        }
+        return tables.get('accessory_customed').map((row) => {
+            const accessory = accessories.get(row.accessoryId) || {}
+            const slot = tabs.get(100 + (accessory.type ?? 0))
+            const options = qualityOptions(row.quality)
+            const variant = [
+                options.length === 0
+                    ? '随机品质'
+                    : options.length === 1
+                      ? options[0].name
+                      : `随机${options[0].name}~${options[options.length - 1].name}`,
+            ]
+            if (row.score || row.scoreLimit)
+                variant.push(`评分 ${row.score ?? 0}${row.scoreLimit ? '/' + row.scoreLimit : ''}`)
+            if (row.kiboScore) variant.push(`奇波评分 ${row.kiboScore}`)
+            return {
+                type: 33,
+                id: row.id,
+                name: accessory.name || `未命名装备 · ${row.accessoryId}`,
+                rarity: accessory.rarity ?? 0,
+                typeLabel: labels.get(33) || '装备',
+                categoryName: '装备 / ' + (slot?.name || '装备') + ' · ' + variant.join(' · '),
+                search: `${row.accessoryId} ${row.id} ${accessory.name || ''} ${slot?.name || ''}`,
+                qualities: options,
+            }
+        })
+    }
     resources(type, query, page, category = '') {
         const metadata = this.resourceMetadata()
         if (category && type !== 3) throw new AdminError(400, '物品分类仅适用于物品资源')
         const filter = this.resourceFilters.get(category)
         if (!filter) throw new AdminError(400, '当前物品分类不存在')
         if (!this.catalogue) this.catalogue = new Map()
-        const labels = new Map(metadata.types.map((row) => [row.id, row.name])),
+        const labels = new Map([...(metadata.typeLabels ?? []), ...metadata.types].map((row) => [row.id, row.name])),
             catalogue = [
                 [3, 'common_item'],
                 [10, 'currency'],
                 [1, 'hero'],
                 [5, 'pet'],
                 [9, 'soulessence'],
+                [33, 'accessory_customed'],
             ]
                 .filter(([kind]) => !type || kind === type)
                 .flatMap(([kind, table]) => {
                     if (!this.catalogue.has(kind)) {
-                        const roster =
-                            kind === 1 || kind === 5
-                                ? gmRosterCatalogue(this.game.tables, kind === 1 ? 'heroes' : 'pets')
-                                : null
-                        const rows = this.game.tables
-                            .get(table)
-                            .filter((row) => !roster || (kind === 1 ? roster.heroes : roster.pets).includes(row.id))
-                            .map((row) => ({
-                                type: kind,
-                                id: row.id,
-                                name: row.name || `未命名 · ${row.id}`,
-                                rarity: row.rarity ?? 0,
-                                typeLabel: labels.get(kind),
-                                categoryName: kind === 3 ? this.resourceBagName(row) : labels.get(kind),
-                                ...(kind === 3 ? { bagType: row.bagType, subType: row.subType } : {}),
-                            }))
+                        let rows
+                        if (kind === 33) {
+                            rows = this.equipmentCatalogue(labels)
+                        } else {
+                            const roster =
+                                kind === 1 || kind === 5
+                                    ? gmRosterCatalogue(this.game.tables, kind === 1 ? 'heroes' : 'pets')
+                                    : null
+                            rows = this.game.tables
+                                .get(table)
+                                .filter((row) => !roster || (kind === 1 ? roster.heroes : roster.pets).includes(row.id))
+                                .map((row) => ({
+                                    type: kind,
+                                    id: row.id,
+                                    name: row.name || `未命名 · ${row.id}`,
+                                    rarity: row.rarity ?? 0,
+                                    typeLabel: labels.get(kind),
+                                    categoryName: kind === 3 ? this.resourceBagName(row) : labels.get(kind),
+                                    ...(kind === 3 ? { bagType: row.bagType, subType: row.subType } : {}),
+                                }))
+                        }
                         this.catalogue.set(kind, rows)
                     }
                     return this.catalogue.get(kind)
@@ -222,7 +279,9 @@ export class AdminGM {
             (row) =>
                 (!type || row.type === type) &&
                 (!category || filter(row)) &&
-                (String(row.id).includes(search) || row.name.toLocaleLowerCase().includes(search)),
+                (String(row.id).includes(search) ||
+                    row.name.toLocaleLowerCase().includes(search) ||
+                    (row.search && row.search.toLocaleLowerCase().includes(search))),
         )
         return { items: rows.slice((page - 1) * 30, page * 30), total: rows.length, page }
     }
@@ -277,8 +336,8 @@ export class AdminGM {
             this.player(playerId)
             const live = this.connection(playerId)
             if (!!live !== expectedOnline) throw new AdminError(409, '玩家在线状态已变化，请刷新预览后重新提交')
-            if (!live && (!definition.offline || (name === 'give' && ![1, 3, 5, 9, 10].includes(Number(args[0])))))
-                throw new AdminError(409, '该操作需要玩家在线；离线仅支持物品、货币、角色、奇波和灵子发放')
+            if (!live && (!definition.offline || (name === 'give' && ![1, 3, 5, 9, 10, 33].includes(Number(args[0])))))
+                throw new AdminError(409, '该操作需要玩家在线；离线仅支持物品、货币、角色、奇波、灵子和装备发放')
             const request = {
                 command: Buffer.from(name).toString('base64'),
                 args: args.map((value) => Buffer.from(value).toString('base64')),

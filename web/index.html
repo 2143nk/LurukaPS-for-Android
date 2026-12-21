@@ -316,16 +316,12 @@
                                     <label
                                         ><span>资源类型</span
                                         ><select name="type">
-                                            <option value="3">物品</option>
+                                            <option value="0">全部物品</option>
+                                            <option value="33">装备</option>
                                             <option value="10">货币</option>
                                             <option value="1">角色</option>
                                             <option value="5">奇波</option>
                                             <option value="9">灵子</option>
-                                        </select></label
-                                    ><label id="item-category-field"
-                                        ><span>物品分类</span
-                                        ><select name="category">
-                                            <option value="">全部物品</option>
                                         </select></label
                                     ><label class="search-field"
                                         ><span>搜索资源</span
@@ -341,6 +337,10 @@
                                 <label id="pet-special-field" hidden
                                     >奇波特殊类型<select id="pet-special" disabled></select
                                     ><small id="pet-special-hint" class="muted"></small
+                                ></label>
+                                <label id="equip-quality-field" hidden
+                                    >装备品质<select id="equip-quality" disabled></select
+                                    ><small id="equip-quality-hint" class="muted"></small
                                 ></label>
                                 <label for="quantity">数量</label
                                 ><input

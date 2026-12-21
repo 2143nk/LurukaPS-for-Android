@@ -169,18 +169,31 @@ export function createGMRunner({ enabled = true } = {}) {
             syncPlayer({ ...c, push: c.pushBefore })
             result = `Granted all ${rewards.filter((r) => r.itemtype === 3).length} common items (999 each, nonstackable 1); ensured one of every soul essence`
         } else if (['item', 'additem', 'give', 'gold', 'diamond'].includes(name)) {
-            let reward, appearance
+            let reward, appearance, ornamentQuality
             if (name === 'give') {
-                ensure(args.length === 3 || args.length === 4, 'Usage: give <type> <id> <count> [pet-special]')
+                ensure(
+                    args.length === 3 || args.length === 4,
+                    'Usage: give <type> <id> <count> [pet-special|equip-quality]',
+                )
                 reward = {
                     itemtype: integer(args[0], 255),
                     itemid: integer(args[1], 0xffffffff),
                     itemnum: integer(args[2]),
                 }
                 if (args.length === 4) {
-                    ensure(reward.itemtype === 5, '特殊类型只适用于普通奇波奖励（类型5）')
-                    appearance = parseGMPetSpecial(args[3])
-                    applyGMPetAppearance(c.tables, { config_id: reward.itemid }, appearance, () => 0)
+                    if (reward.itemtype === 5) {
+                        appearance = parseGMPetSpecial(args[3])
+                        applyGMPetAppearance(c.tables, { config_id: reward.itemid }, appearance, () => 0)
+                    } else if (reward.itemtype === 33) {
+                        ornamentQuality = integer(args[3], 255)
+                        ensure(
+                            c.tables.find('accessory_quality', ornamentQuality),
+                            'Unknown equipment quality',
+                            ErrorCode.GameConfig,
+                        )
+                    } else {
+                        ensure(false, '第4个参数仅适用于奇波特殊类型（类型5）或装备品质（类型33）')
+                    }
                 }
             } else if (name === 'item' || name === 'additem') {
                 count(2)
@@ -189,7 +202,13 @@ export function createGMRunner({ enabled = true } = {}) {
                 count(1)
                 reward = { itemtype: 10, itemid: name === 'gold' ? 2 : 1, itemnum: integer(args[0]) }
             }
-            const granted = grantRewards(c.tables, c.state, [reward])
+            const granted = grantRewards(
+                c.tables,
+                c.state,
+                [reward],
+                0,
+                ornamentQuality === undefined ? undefined : { ornamentQuality },
+            )
             if (appearance)
                 for (const item of granted) {
                     const pet = c.state.pets.find((pet) => pet.guid === item.guid)
@@ -200,6 +219,8 @@ export function createGMRunner({ enabled = true } = {}) {
             syncPlayer({ ...c, push: c.pushBefore })
             result = `Granted ${reward.itemtype}:${reward.itemid} x${reward.itemnum}`
             if (appearance) result += ` · ${appearance.name}`
+            if (ornamentQuality !== undefined)
+                result += ` · 品质 ${c.tables.find('accessory_quality', ornamentQuality)?.name || ornamentQuality}`
         } else if (name === 'monthcard') {
             count(1)
             const quantity = integer(args[0])

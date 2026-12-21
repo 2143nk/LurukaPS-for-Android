@@ -255,7 +255,7 @@ export async function startAdminServer(config, dependencies, logger = console) {
                     }
                     case '/api/admin/resources': {
                         const type = Number(url.searchParams.get('type') ?? 0)
-                        if (![0, 1, 3, 5, 9, 10].includes(type)) throw new AdminError(400, '资源类别无效')
+                        if (![0, 1, 3, 5, 9, 10, 33].includes(type)) throw new AdminError(400, '资源类别无效')
                         const category = url.searchParams.get('category') ?? ''
                         if (category.length > 80) throw new AdminError(400, '物品分类无效')
                         json(200, gm.resources(type, query, pageNumber(url), category))
