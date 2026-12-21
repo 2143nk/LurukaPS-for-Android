@@ -641,6 +641,14 @@
             "isLasting": false,
             "asset": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_199008408.asset",
             "local_id": "0"
+        },
+        "104001061": {
+            "id": 104001061,
+            "type": "Azur.Core.MMap.ConfigTBuffElementParams",
+            "snapshot": false,
+            "isLasting": false,
+            "asset": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_104001061.asset",
+            "local_id": "0"
         }
     }
 }

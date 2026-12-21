@@ -2291,6 +2291,7 @@ export class Game {
                     upgradeInventory(state, bag.items)
                 }
                 const petIdsBefore = priorIds(petView(state))
+                const recordPetsBefore = [...(readDraftField(state, 'recordPets') ?? [])]
                 const eggIdsBefore = priorIds(readDraftField(state, 'petEggs') || [])
                 const ornamentIdsBefore = priorIds(readDraftField(state, 'ornaments') || [])
                 const petSkinRevision = state.petSkinRevision ?? 0
@@ -2642,7 +2643,7 @@ export class Game {
                     ? [
                           this.packet('CSProtoRideMountInfo', {
                               ...mountPayload(this.tables, state),
-                              pet_2_ids: mountUnlockNotices(this.tables, state, petIdsBefore(), ownedSaddlesBefore),
+                              pet_2_ids: mountUnlockNotices(this.tables, state, petIdsBefore(), ownedSaddlesBefore, recordPetsBefore),
                           }),
                       ]
                     : []

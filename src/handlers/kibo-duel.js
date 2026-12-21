@@ -47,6 +47,11 @@ const ids = (text) =>
         .map(Number)
 const duelSkills = (row) =>
     ids(row.skillList).map((skill_id, i) => ({ skill_id, skill_lv: 1, skill_slot: 701 + i, type: 1 }))
+// Current clients serialize an unset trainer skill slot as an all-zero
+// record. Keep those out of persisted formations so the duel's configured
+// default skills can be used instead.
+const activeDuelSkills = (list) =>
+    (Array.isArray(list) ? list : []).filter((skill) => Number(skill?.skill_id) > 0)
 export const lockedDuelSlot = KIBO_LOCKED_SLOT
 const arenaLockedSlot = 0
 // CBT3 ClientReadyTask.OnStart reports9596 after the arena scene loads.
@@ -182,6 +187,8 @@ export function arenaAttributePayload(tables, state) {
     ensure(group?.pet_guids?.length === 8, 'Arena formation unavailable')
     const duel = tables.find('kibo_duel', state.multiCampaign?.duel_id ?? group.duel_id)
     const hero = arenaTrainer(tables, state, duel, group)
+    const selectedSkills = activeDuelSkills(group.hero_skills)
+    const heroSkills = selectedSkills.length ? selectedSkills : duel ? duelSkills(duel) : []
     const infos = []
     for (const entry of group.pet_guids) {
         if (entry.id === '0') continue
@@ -208,7 +215,7 @@ export function arenaAttributePayload(tables, state) {
     }
     return {
         infos,
-        hero_info: arenaTrainerInfo(tables, state, hero, group.hero_skills ?? []),
+        hero_info: arenaTrainerInfo(tables, state, hero, heroSkills),
     }
 }
 function saveArenaGroup(arena, protocol, group) {
@@ -247,7 +254,13 @@ export function registerKiboDuel(on, tables, protocol) {
         let group = groups[lockedDuelSlot]
         if (!group || group.duel_id !== row.id || group.pet_guids?.length !== 8 || row.levelType === 2)
             group = lockedFormation(tables, c.state, row)
-        else if (!group.hero_skills?.length && row.skillList) group = { ...group, hero_skills: duelSkills(row) }
+        else {
+            const hero_skills = activeDuelSkills(group.hero_skills)
+            group = {
+                ...group,
+                hero_skills: hero_skills.length || !row.skillList ? hero_skills : duelSkills(row),
+            }
+        }
         group = { ...group, pet_guids: normalizeArenaPets(c.state, group.pet_guids) }
         groups[lockedDuelSlot] = group
         // CBT3's native KiBoDuelStore uses 98; the arena Lua page uses 0.
@@ -256,8 +269,9 @@ export function registerKiboDuel(on, tables, protocol) {
                 ? groups[arenaLockedSlot]
                 : { ...group, slot: arenaLockedSlot }
         if (row.levelType === 2) arenaGroup = { ...group, slot: arenaLockedSlot }
-        if (!arenaGroup.hero_skills?.length && row.skillList)
-            arenaGroup = { ...arenaGroup, hero_skills: duelSkills(row) }
+        const arenaSkills = activeDuelSkills(arenaGroup.hero_skills)
+        if (arenaSkills.length || !row.skillList) arenaGroup = { ...arenaGroup, hero_skills: arenaSkills }
+        else arenaGroup = { ...arenaGroup, hero_skills: duelSkills(row) }
         arenaGroup = { ...arenaGroup, pet_guids: normalizeArenaPets(c.state, arenaGroup.pet_guids) }
         groups[arenaLockedSlot] = arenaGroup
         const presetCount = Number(
@@ -292,41 +306,56 @@ export function registerKiboDuel(on, tables, protocol) {
             'Invalid arena group slot',
         )
         ensure(Array.isArray(r.group.pet_guids) && r.group.pet_guids.length === 8, 'Invalid arena pet slots')
-        const row = tables.find('kibo_duel', r.group.duel_id)
-        ensure(row, 'Unknown Kibo duel')
+        const duelId = Number(r.group.duel_id ?? 0)
+        ensure(Number.isSafeInteger(duelId) && duelId >= 0, 'Invalid duel configuration')
+        const row = duelId ? tables.find('kibo_duel', duelId) : null
+        ensure(!duelId || row, 'Unknown Kibo duel')
+        // Current clients edit the persistent presets in slots 1..5 with
+        // duel_id 0; only an arena battle attaches a concrete duel.
+        if (!row)
+            ensure(
+                slot >= 1 && slot <= 5,
+                'A duel configuration is required for locked arena formations',
+            )
         const pet_guids = r.group.pet_guids.map((p) => {
             const id = String(p.id ?? '0'),
+                guid = String(p.guid ?? '0'),
                 is_trial = !!p.is_trial
-            if (id !== '0')
+            if (is_trial) ensure(row, 'Trial pets require their configured duel')
+            const selected = !is_trial && guid !== '0' ? guid : id
+            if (selected !== '0')
                 ensure(
-                    is_trial ? !!tables.find('trial_pet', Number(id)) : c.state.pets.some((pet) => pet.guid === id),
+                    is_trial
+                        ? !!tables.find('trial_pet', Number(id))
+                        : c.state.pets.some((pet) => String(pet.guid) === selected),
                     'Invalid arena pet',
                 )
-            return { is_trial, id }
+            return is_trial ? { is_trial, id } : { is_trial, id: selected }
         })
         const existing = c.state.kiboDuelGroups?.[slot],
             hero = String(r.group.hero ?? existing?.hero ?? '0')
-        const trialTrainer = row.trialRole ? arenaTrainer(tables, c.state, row) : null
+        const trialTrainer = row?.trialRole ? arenaTrainer(tables, c.state, row) : null
         ensure(
             hero === '0' ||
-                c.state.player.heros_info.heros.some((h) => h.guid === hero) ||
+                c.state.player.heros_info.heros.some((h) => String(h.guid) === hero) ||
                 (trialTrainer && [String(trialTrainer.conf_id), trialTrainer.guid].includes(hero)),
             'Arena hero not owned',
         )
-        const hero_skills = r.group.hero_skills ?? []
+        const hero_skills = activeDuelSkills(r.group.hero_skills)
         ensure(hero_skills.length <= 8, 'Invalid arena skills')
         const group = {
             slot,
             pet_guids: normalizeArenaPets(c.state, pet_guids),
             hero: trialTrainer ? String(trialTrainer.conf_id) : hero,
             hero_skills,
-            duel_id: row.id,
+            duel_id: row ? row.id : 0,
             index: Number(r.group.index ?? existing?.index ?? 0),
         }
         const arena = ensureArenaFormationManager(c.state)
         saveArenaGroup(arena, protocol, group)
         ;(c.state.kiboDuelGroups ??= {})[slot] = group
         c.pushBefore('CSProtoSyncPlayerData', { group_mgrs: [arena] })
+        c.pushBefore('CSProtoKiboDuelGroupInfoSync', kiboDuelSnapshot(c.state, tables))
         return {}
     })
     on('SetKiboDuelCurGroup', (c, r) => {
@@ -344,6 +373,7 @@ export function registerKiboDuel(on, tables, protocol) {
         // projection rather than the persistent editor preset.
         if (slot > 0) c.state.kiboDuelSlot = slot
         c.pushBefore('CSProtoSyncPlayerData', { group_mgrs: [arena] })
+        c.pushBefore('CSProtoKiboDuelGroupInfoSync', kiboDuelSnapshot(c.state, tables))
         return {}
     })
     const createNpcArena = (c, r, restarting = false) => {

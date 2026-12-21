@@ -142,6 +142,10 @@ export function initializeNpcDuelBattle(tables, state, selfAttributes, now) {
         }
         battle.entities[uuid] = {
             uuid,
+            // Visual relays resolve an arena actor through enemyDefinition;
+            // keep the entity's species identity equal to the actor roster.
+            config_id: info.pet_conf_id,
+            level: info.pet_lv,
             hp: maxHp,
             sp: arenaSpConfig(tables, info.pet_conf_id).initial,
             alive_state: 0,

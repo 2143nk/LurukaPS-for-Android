@@ -190,7 +190,7 @@ export function advanceArenaPetAI(c) {
             petAI[actor.uuid] = { ...ai, moving: false, locked: false, target: undefined }
             continue
         }
-        const allowed = (skill) => control.can_skill && !control.blocked_slots.has(skill.skill_slot)
+        const allowed = (skill) => !!skill && control.can_skill && !control.blocked_slots.has(skill.skill_slot)
         const available = profile.skills.filter(allowed)
         if (allowed(profile.ultimate) && battle.entities[actor.uuid].sp >= profile.ultimate.logic.kiBoSpMax)
             available.push(profile.ultimate)

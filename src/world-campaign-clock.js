@@ -44,6 +44,19 @@ export function worldCampaignClockSnapshot(tables, state, now, nowMs = now * 100
         'World clock anchor or mode is malformed',
         ErrorCode.GameConfig,
     )
+    // Android client compatibility: its skill timestamps are wall-epoch ms
+    // and its local timer pauses independently. With LURUKAPS_WALL_CLOCK=1 keep
+    // the campaign clock on wall time instead of subtracting menu-pause time.
+    if (process.env.LURUKAPS_WALL_CLOCK === '1' || process.env.AZUR_WALL_CLOCK === '1') {
+        savedClock(state, nowMs)
+        return {
+            name: 'campaign',
+            sync_time_ms: String(nowMs),
+            now_ms: String(nowMs),
+            paused: false,
+            total_paused_ms: '0',
+        }
+    }
     const clock = savedClock(state, nowMs),
         paused = selected.isTimeStop === 1 && clock.paused_at_ms !== undefined,
         total = clock.paused_ms + (paused ? nowMs - clock.paused_at_ms : 0)

@@ -58,12 +58,15 @@ export function arenaSpConfig(tables, petId) {
             logic: arenaSkillLogic(tables, skill.skill_id),
         }))
         const ultimate = skills.find((skill) => skill.skill_slot === 206)
-        ensure(ultimate?.logic?.kiBoSpMax > 0, 'Arena ultimate energy configuration unavailable', ErrorCode.GameConfig)
+        // A few owned/story pets (for example 500071) have no configured
+        // ultimate. They stay legal arena cards with an empty SP bar; their
+        // missing optional skill must not reject the whole NPC duel.
+        const max = Number(ultimate?.logic?.kiBoSpMax) > 0 ? ultimate.logic.kiBoSpMax : 0
         catalog.pets.set(petId, {
             skills,
-            ultimate,
-            max: ultimate.logic.kiBoSpMax,
-            initial: ultimate.logic.kiBoInitialSp,
+            ultimate: max > 0 ? ultimate : undefined,
+            max,
+            initial: Math.max(0, Math.min(max, Number(ultimate?.logic?.kiBoInitialSp) || 0)),
             passive: catalog.passive,
         })
     }

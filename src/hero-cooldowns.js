@@ -149,7 +149,11 @@ export function reconcileHeroCooldownPause(c) {
         return
     }
     if (saved.paused_at_ms === undefined) return
-    const delta = BigInt(Math.max(0, nowMs - saved.paused_at_ms)),
+    // Android client compatibility: the client pauses its own cooldown timer,
+    // so extending absolute wall-epoch deadlines again produced huge cooldowns
+    // after accumulated menu pauses. Opt in with LURUKAPS_WALL_CLOCK=1.
+    const wallClock = process.env.LURUKAPS_WALL_CLOCK === '1' || process.env.AZUR_WALL_CLOCK === '1'
+    const delta = wallClock ? 0n : BigInt(Math.max(0, nowMs - saved.paused_at_ms)),
         actors = {}
     for (const [guid, skills] of Object.entries(saved.actors)) {
         ensure(
@@ -209,7 +213,10 @@ function publishCooldowns(c, readyActors) {
         group = manager?.groups.find((g) => g.id === manager.cur_group),
         known = new Map([...c.state.player.heros_info.heros, ...temporaryHeroes(c.state)].map((h) => [h.guid, h])),
         pets = new Map([...petView(c.state), ...temporaryPets(c.state)].map((pet) => [pet.guid, pet])),
-        shift = saved.paused_at_ms === undefined ? 0n : BigInt(Math.max(0, nowMs - saved.paused_at_ms))
+        wallClock = process.env.LURUKAPS_WALL_CLOCK === '1' || process.env.AZUR_WALL_CLOCK === '1',
+        // Android client compatibility: keep ceilings on the same wall-time
+        // epoch as its local countdown (see reconcileHeroCooldownPause).
+        shift = wallClock || saved.paused_at_ms === undefined ? 0n : BigInt(Math.max(0, nowMs - saved.paused_at_ms))
     const pending = { ...saved.pending_charges }
     let count = 0
     for (const guid of new Set((group?.heros ?? []).flatMap((s) => [s.hero_id, s.pet_id]))) {

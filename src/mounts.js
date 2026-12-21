@@ -56,12 +56,19 @@ export function initializeFlightMount(tables, state) {
     return true
 }
 
-export function mountUnlockNotices(tables, state, previousPets, previousSaddles) {
+export function mountUnlockNotices(tables, state, previousPets, previousSaddles, previousRecords = []) {
     const oldPets = new Set(previousPets),
         oldSaddles = new Set(previousSaddles),
+        knownSpecies = new Set(previousRecords),
         byConfig = new Map()
+    // Old saves without catalog history: species already represented by a
+    // previously owned pet must not trigger the first-unlock notice again.
+    for (const pet of state.pets) if (oldPets.has(pet.guid)) knownSpecies.add(pet.config_id)
     for (const pet of state.pets) {
         if (!availablePetMount(tables, state, pet)) continue
+        // The mount-talent notice belongs to the first-ever star-link of a
+        // mount species, not to every new individual of a known species.
+        if (knownSpecies.has(pet.config_id)) continue
         if (oldPets.has(pet.guid) && oldSaddles.has(tables.find('mount', pet.config_id).unlock)) continue
         const ids = byConfig.get(pet.config_id) ?? []
         ids.push(pet.guid)
