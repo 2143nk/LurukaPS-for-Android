@@ -1,6 +1,7 @@
 import { configuration, tableDirectory } from './config.js'
 import { requireTableDirectory, reportStartupError } from './startup-error.js'
 import packageInfo from '../package.json' with { type: 'json' }
+import { prepareFormTables } from './table-import.js'
 
 if (process.argv.includes('--version')) {
     console.log(`LurukaPS ${packageInfo.version}`)
@@ -10,6 +11,7 @@ if (process.argv.includes('--version')) {
 } else {
     let config
     try {
+        await prepareFormTables()
         config = configuration({ adminByDefault: true })
         requireTableDirectory(config.tables)
         const { startServer } = await import('./server.js')
