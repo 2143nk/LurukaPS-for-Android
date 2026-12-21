@@ -201,6 +201,78 @@ export class EntrustCatalog {
     }
 }
 
+const positiveInstanceId = (value) => Number.isSafeInteger(value) && value > 0
+
+function usedEntrustInstanceIds(state, entrust) {
+    const run = entrust?.run
+    return [
+        run?.instance_id,
+        run?.restart_of,
+        state.lastDungeonTeamOption?.instance_id,
+        state.lastSharedSceneExit?.entry_instance_id,
+        state.lastCampaignRestart?.from_instance_id,
+        state.lastCampaignRestart?.to_instance_id,
+        state.sharedTeamRun?.entry_instance_id,
+    ].filter(positiveInstanceId)
+}
+
+// Legacy saves can contain entrust.records without a live nextInstanceId.
+// Incrementing undefined/null then allocated instance_id 0 (or NaN) and the
+// first real commission victory failed with GameConfig / 1007 in
+// recordMainEntrustVictory. Repair the counter and any saved run identity,
+// keeping per-run receipts and favor contexts bound to the same run.
+export function normalizeEntrustInstanceState(state) {
+    const entrust = (state.entrust ??= { records: {}, starRewards: {}, nextInstanceId: 1 })
+    if (!entrust.records || typeof entrust.records !== 'object' || Array.isArray(entrust.records))
+        entrust.records = {}
+    if (!entrust.starRewards || typeof entrust.starRewards !== 'object' || Array.isArray(entrust.starRewards))
+        entrust.starRewards = {}
+    const maxUsed = Math.max(0, ...usedEntrustInstanceIds(state, entrust))
+    if (!positiveInstanceId(entrust.nextInstanceId) || entrust.nextInstanceId <= maxUsed)
+        entrust.nextInstanceId = maxUsed + 1
+    const run = entrust.run
+    if (run && !positiveInstanceId(run.instance_id)) {
+        const previous = run.instance_id,
+            next = entrust.nextInstanceId
+        ensure(next < Number.MAX_SAFE_INTEGER, 'Entrust instance identity exhausted', ErrorCode.GameConfig)
+        const rebind = (holder, key = 'instance_id') =>
+            holder && typeof holder === 'object' ? { ...holder, [key]: next } : holder
+        run.instance_id = next
+        run.favor_entry = rebind(run.favor_entry)
+        run.repeat_formation = rebind(run.repeat_formation)
+        run.chest_given_up = rebind(run.chest_given_up)
+        run.shared_victory = rebind(run.shared_victory, 'entry_instance_id')
+        for (const field of ['dungeon_favor_receipts', 'repeat_favor_receipts']) {
+            const receipts = run[field]
+            if (receipts && typeof receipts === 'object' && !Array.isArray(receipts))
+                run[field] = Object.fromEntries(
+                    Object.entries(receipts).map(([key, receipt]) => [key, rebind(receipt)]),
+                )
+        }
+        if (state.lastDungeonTeamOption && state.lastDungeonTeamOption.instance_id === previous)
+            state.lastDungeonTeamOption = rebind(state.lastDungeonTeamOption)
+        if (state.lastSharedSceneExit && state.lastSharedSceneExit.entry_instance_id === previous)
+            state.lastSharedSceneExit = rebind(state.lastSharedSceneExit, 'entry_instance_id')
+        if (state.sharedTeamRun && state.sharedTeamRun.entry_instance_id === previous)
+            state.sharedTeamRun = rebind(state.sharedTeamRun, 'entry_instance_id')
+        if (state.lastCampaignRestart) {
+            if (state.lastCampaignRestart.from_instance_id === previous)
+                state.lastCampaignRestart = {
+                    ...state.lastCampaignRestart,
+                    from_instance_id: next,
+                }
+            if (state.lastCampaignRestart.to_instance_id === previous)
+                state.lastCampaignRestart = {
+                    ...state.lastCampaignRestart,
+                    to_instance_id: next,
+                }
+        }
+        if (!positiveInstanceId(run.restart_of)) delete run.restart_of
+        entrust.nextInstanceId = next + 1
+    }
+    return entrust
+}
+
 export function settleEntrustVictory(
     tables,
     state,
@@ -540,6 +612,7 @@ export function ensureEntrustSceneObjects(
 ) {
     const run = state.entrust?.run
     if (!run || state.world.map_id !== run.map_id) return false
+    normalizeEntrustInstanceState(state)
     if (state.sharedTeamRun) return refreshSharedEntrustChest(tables, state)
     const config = getEntrustCatalog(tables).get(run.entrust_id, run.kind)
     if (run.map_id !== config.scene.id) {
