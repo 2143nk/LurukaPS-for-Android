@@ -55,15 +55,17 @@ if [ -z "${D8_JAR:-}" ]; then
     done
 fi
 [ -n "${D8_JAR:-}" ] && [ -f "$D8_JAR" ] || { echo "ERROR: d8.jar not found (set D8_JAR or ANDROID_HOME)." >&2; exit 1; }
-if [ -z "${APKSIGNER_JAR:-}" ] && command -v apksigner >/dev/null 2>&1; then APKSIGNER_BIN="apksigner"; fi
-if [ -z "${APKSIGNER_BIN:-}" ]; then
-    for sdk in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}"; do
-        [ -n "$sdk" ] || continue
-        APKSIGNER_JAR="${APKSIGNER_JAR:-$(ls -1d "$sdk"/build-tools/*/lib/apksigner.jar 2>/dev/null | sort -V | tail -1 || true)}"
-        [ -n "$APKSIGNER_JAR" ] && break
-    done
+if [ -z "${APKSIGNER_JAR:-}" ]; then
+    APKSIGNER_BIN="${APKSIGNER_BIN:-$(find_sdk_tool apksigner)}"
+    if [ -z "$APKSIGNER_BIN" ]; then
+        for sdk in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}"; do
+            [ -n "$sdk" ] || continue
+            APKSIGNER_JAR="$(ls -1d "$sdk"/build-tools/*/lib/apksigner.jar 2>/dev/null | sort -V | tail -1 || true)"
+            [ -n "$APKSIGNER_JAR" ] && break
+        done
+    fi
 fi
-[ -n "${APKSIGNER_BIN:-}" ] || { [ -n "${APKSIGNER_JAR:-}" ] && [ -f "$APKSIGNER_JAR" ]; } || {
+[ -n "${APKSIGNER_BIN:-}" ] || { [ -n "${APKSIGNER_JAR:-}" ] && { [ -f "$APKSIGNER_JAR" ] || command -v "$APKSIGNER_JAR" >/dev/null 2>&1; }; } || {
     echo "ERROR: apksigner not found (install build-tools or set APKSIGNER_JAR)." >&2
     exit 1
 }

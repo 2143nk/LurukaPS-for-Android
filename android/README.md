@@ -47,6 +47,8 @@ The app unpacks it into its `filesDir` and runs `node src/main.js` with
 The server form export (`Tables/`, `Config/`, `tables_index.json`) is imported
 from the app's "导入最新表单 (zip)" button. The app needs root permission to
 manage the server process.
+The generated run script also sets `LURUKAPS_WALL_CLOCK=1` so the Android
+client's local paused timer and the server's epoch deadlines stay in sync.
 
 ## Building
 
