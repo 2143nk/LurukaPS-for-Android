@@ -19,6 +19,7 @@ AzurJS was the project's former internal name.
 - Task graphs and conditions, story callbacks, world objects, events, and partial combat synchronization.
 - Pet capture, hatching, and progression, plus home building, production, farming, and cooking workflows.
 - Chat, mail, shops, locally simulated orders, and GM commands.
+- Android support: LSPosed game hook module and standalone server control app (see `android/README.md`).
 
 ## Requirements
 
@@ -145,6 +146,8 @@ The default `api_url=http://127.0.0.1:20001` is suitable when the server and gam
 | `LURUKAPS_ADMIN_HOST` | `127.0.0.1` | Bind address of the management listener; set to the server's LAN IP for LAN access. |
 | `LURUKAPS_ADMIN_PORT` | `20003` | Separate management HTTP port. |
 | `LURUKAPS_ADMIN_KEY` | generated per server run | Optional fixed key; at least 32 UTF-8 bytes, preferably randomly generated. |
+| `LURUKAPS_FORM_DIR` | unset (Android app: `/storage/emulated/0/最新表单`) | Directory scanned at startup for the newest form zip; point it at an empty/disabled directory to turn auto-import off. |
+| `LURUKAPS_WALL_CLOCK` | `0` | Set to `1` to publish wall-epoch campaign/cooldown times for Android client compatibility; the Android server app sets it automatically. |
 
 Additional discovery settings include `LURUKAPS_VERSION`, `LURUKAPS_JOB_NAME`, `LURUKAPS_SERVER_TAG`, `LURUKAPS_SERVER_ID`, and `LURUKAPS_CLIENT_LOG`.
 

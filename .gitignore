@@ -8,3 +8,9 @@ node_modules/
 /proto/lua/proto/*.pb
 /tools/shell/build/*-selftest.exe
 .bun-resources-*/
+
+# Android builds and local runtime bundles
+/android/hook/build/
+/android/hook/out/
+/android/server-app/build/
+/android/server-app/assets/server_bundle.zip
